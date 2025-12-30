@@ -7,7 +7,7 @@ import { useAuth } from '@/components/providers/AuthProvider'
 import { motion } from 'motion/react'
 import { Search } from 'lucide-react'
 
-export function HistoryCoordinator() {
+export function HistoryCoordinator({ onSelect }: { onSelect: (id: string) => void }) {
     const { user } = useAuth()
     const [entries, setEntries] = useState<JournalEntry[]>([])
     const [loading, setLoading] = useState(true)
@@ -56,6 +56,7 @@ export function HistoryCoordinator() {
                         <motion.div
                             key={entry.id}
                             layoutId={entry.id}
+                            onClick={() => onSelect(entry.id)}
                             className="p-6 rounded-xl bg-muted/10 hover:bg-muted/20 cursor-pointer transition-colors border border-transparent hover:border-accent/10"
                         >
                             <div className="flex justify-between items-center mb-2">

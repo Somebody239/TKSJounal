@@ -6,10 +6,14 @@ import { JournalEditor } from '@/components/journal/JournalEditor'
 import { DoneButton } from '@/components/journal/DoneButton'
 import { ReflectionPanel } from '@/components/reflection/ReflectionPanel'
 import { ReflectionResponse, EntryBlock } from '@/types/journal'
-import { createNewEntry, addBlock } from '@/lib/journal'
+import { createNewEntry, addBlock, getEntry } from '@/lib/journal'
 import { useAuth } from '@/components/providers/AuthProvider'
 
-export function SplitPaneLayout() {
+interface SplitPaneLayoutProps {
+    initialEntryId?: string | null
+}
+
+export function SplitPaneLayout({ initialEntryId }: SplitPaneLayoutProps) {
     const { user } = useAuth()
     const [isReflecting, setIsReflecting] = useState(false)
     const [content, setContent] = useState("")
@@ -17,6 +21,39 @@ export function SplitPaneLayout() {
     const [loading, setLoading] = useState(false)
     const [currentEntryId, setCurrentEntryId] = useState<string | null>(null)
     const [blocks, setBlocks] = useState<EntryBlock[]>([])
+
+    // Load entry if selected from history
+    useEffect(() => {
+        if (initialEntryId) {
+            getEntry(initialEntryId).then(entry => {
+                if (entry) {
+                    setCurrentEntryId(entry.id)
+                    setBlocks(entry.entry_blocks || [])
+                    setContent("") // Start fresh block
+                    // If last block was AI, maybe don't reflect immediately, just show it.
+                }
+            })
+        } else {
+            // Reset for new entry
+            setCurrentEntryId(null)
+            setBlocks([])
+            setContent("")
+            setIsReflecting(false)
+        }
+    }, [initialEntryId])
+
+    // Focus Mode (Ctrl+K)
+    const [focusMode, setFocusMode] = useState(false)
+    useEffect(() => {
+        const down = (e: KeyboardEvent) => {
+            if (e.key === 'k' && (e.metaKey || e.ctrlKey)) {
+                e.preventDefault()
+                setFocusMode(prev => !prev)
+            }
+        }
+        document.addEventListener('keydown', down)
+        return () => document.removeEventListener('keydown', down)
+    }, [])
 
     const handleDone = async () => {
         if (!user) {
@@ -102,7 +139,7 @@ export function SplitPaneLayout() {
                     <JournalEditor content={content} setContent={setContent} />
                 </div>
 
-                <div className="absolute bottom-12 right-12">
+                <div className={`transition-opacity duration-300 ${focusMode ? 'opacity-0 hover:opacity-100' : 'opacity-100'} absolute bottom-12 right-12`}>
                     <DoneButton
                         onDone={handleDone}
                         disabled={content.length < 10}

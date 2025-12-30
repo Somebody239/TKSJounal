@@ -10,12 +10,21 @@ export type AppMode = 'write' | 'history'
 
 export function AppCoordinator() {
     const [mode, setMode] = useState<AppMode>('write')
+    const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null)
+
+    const handleSelectEntry = (id: string) => {
+        setSelectedEntryId(id)
+        setMode('write')
+    }
 
     return (
         <div className="h-screen w-screen flex flex-col bg-background text-foreground relative">
             <div className="absolute top-6 left-6 z-50 flex gap-2">
                 <button
-                    onClick={() => setMode('write')}
+                    onClick={() => {
+                        setSelectedEntryId(null)
+                        setMode('write')
+                    }}
                     className={`p-2 rounded-lg transition-colors ${mode === 'write' ? 'bg-accent text-white' : 'text-muted-foreground hover:bg-muted/10'}`}
                 >
                     <PenLine size={20} />
@@ -29,9 +38,9 @@ export function AppCoordinator() {
             </div>
 
             {mode === 'write' ? (
-                <SplitPaneLayout />
+                <SplitPaneLayout initialEntryId={selectedEntryId} />
             ) : (
-                <HistoryCoordinator />
+                <HistoryCoordinator onSelect={handleSelectEntry} />
             )}
         </div>
     )

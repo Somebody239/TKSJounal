@@ -55,3 +55,20 @@ export async function getEntries(userId: string) {
     if (error) return []
     return data
 }
+
+export async function getEntry(id: string) {
+    const { data, error } = await supabase
+        .from('journal_entries')
+        .select(`
+            *,
+            entry_blocks (
+                *
+            )
+        `)
+        .eq('id', id)
+        .order('order_index', { foreignTable: 'entry_blocks', ascending: true })
+        .single()
+
+    if (error) return null
+    return data
+}
