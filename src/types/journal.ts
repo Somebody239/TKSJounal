@@ -20,4 +20,5 @@ export interface EntryBlock {
 export interface ReflectionResponse {
     reflections: string[];
     questions: string[];
+    title: string;
 }

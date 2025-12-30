@@ -3,7 +3,7 @@
 import { motion } from 'motion/react'
 import { Copy } from 'lucide-react'
 
-export function QuestionCard({ question, onClick, index }: { question: string, onClick: () => void, index: number }) {
+export function QuestionCard({ question, onClick, index = 0 }: { question: string, onClick: () => void, index?: number }) {
     return (
         <motion.button
             initial={{ opacity: 0, x: 20 }}

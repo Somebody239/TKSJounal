@@ -2,73 +2,137 @@
 
 import { useEffect, useState } from 'react'
 import { JournalEntry } from '@/types/journal'
-import { getEntries } from '@/lib/journal'
+import { getEntries, getLocalEntries, deleteEntry, deleteLocalEntry } from '@/lib/journal'
 import { useAuth } from '@/components/providers/AuthProvider'
-import { motion } from 'motion/react'
-import { Search } from 'lucide-react'
+import { motion, AnimatePresence } from 'motion/react'
+import { Search, FileText, Trash2 } from 'lucide-react'
 
 export function HistoryCoordinator({ onSelect }: { onSelect: (id: string) => void }) {
-    const { user } = useAuth()
+    const { user, loading: authLoading } = useAuth()
     const [entries, setEntries] = useState<JournalEntry[]>([])
     const [loading, setLoading] = useState(true)
     const [search, setSearch] = useState("")
 
-    useEffect(() => {
+    const loadEntries = async () => {
         if (user) {
-            getEntries(user.id).then(data => {
-                setEntries(data || [])
-                setLoading(false)
-            })
+            const data = await getEntries(user.id)
+            setEntries(data || [])
+        } else {
+            const localData = getLocalEntries()
+            setEntries(localData)
         }
-    }, [user])
+        setLoading(false)
+    }
+
+    useEffect(() => {
+        if (authLoading) return;
+        loadEntries()
+    }, [user, authLoading])
+
+    const handleDelete = async (e: React.MouseEvent, entryId: string) => {
+        e.stopPropagation() // Prevent triggering onSelect
+
+        if (!confirm('Delete this entry?')) return
+
+        if (user && !entryId.startsWith('local-')) {
+            await deleteEntry(entryId)
+        } else {
+            deleteLocalEntry(entryId)
+        }
+
+        // Refresh list
+        setEntries(prev => prev.filter(entry => entry.id !== entryId))
+    }
 
     const filtered = entries.filter(e => {
         const term = search.toLowerCase()
         const matchTitle = e.title?.toLowerCase().includes(term) ?? false
-        // Search in blocks if available
         const matchBlocks = e.entry_blocks?.some(b => b.content.toLowerCase().includes(term)) ?? false
-
         return term === "" || matchTitle || matchBlocks
     })
 
-    return (
-        <div className="h-full flex flex-col p-10 max-w-4xl mx-auto">
-            <div className="flex items-center space-x-4 mb-8">
-                <h1 className="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-accent to-foreground">History</h1>
-                <div className="flex-1" />
-                <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground w-4 h-4" />
-                    <input
-                        type="text"
-                        placeholder="Search..."
-                        className="pl-10 pr-4 py-2 bg-muted/20 rounded-lg focus:outline-none focus:ring-1 focus:ring-accent"
-                        value={search}
-                        onChange={e => setSearch(e.target.value)}
-                    />
-                </div>
-            </div>
+    const getPreview = (entry: JournalEntry) => {
+        const humanBlocks = entry.entry_blocks?.filter(b => b.role === 'human') || []
+        if (humanBlocks.length === 0) return "No content yet"
+        return humanBlocks[0].content.split('\n')[0].slice(0, 100) + (humanBlocks[0].content.length > 100 ? '...' : '')
+    }
 
-            {loading ? (
-                <div>Loading...</div>
-            ) : (
-                <div className="grid gap-4">
-                    {filtered.map(entry => (
-                        <motion.div
-                            key={entry.id}
-                            layoutId={entry.id}
-                            onClick={() => onSelect(entry.id)}
-                            className="p-6 rounded-xl bg-muted/10 hover:bg-muted/20 cursor-pointer transition-colors border border-transparent hover:border-accent/10"
-                        >
-                            <div className="flex justify-between items-center mb-2">
-                                <span className="text-sm text-muted-foreground">{new Date(entry.created_at).toLocaleDateString()}</span>
-                                <div className="w-2 h-2 rounded-full bg-accent/50" />
-                            </div>
-                            {/* Display snippet? title? */}
-                            <h3 className="text-lg font-medium">{entry.title || "Untitled Entry"}</h3>
-                        </motion.div>
-                    ))}
+    const formatDate = (dateStr: string) => {
+        const date = new Date(dateStr)
+        return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+    }
+
+    return (
+        <div className="h-full flex flex-col pt-20 overflow-y-auto">
+            <div className="max-w-3xl mx-auto w-full px-8 py-10">
+                {/* Header */}
+                <div className="flex items-center justify-between mb-10">
+                    <h1 className="text-3xl font-serif text-foreground">History</h1>
+                    <div className="relative">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground w-4 h-4" />
+                        <input
+                            type="text"
+                            placeholder="Search..."
+                            className="pl-10 pr-4 py-2 bg-muted/10 rounded-lg border border-muted/20 focus:outline-none focus:border-accent/50 transition-colors"
+                            value={search}
+                            onChange={e => setSearch(e.target.value)}
+                        />
+                    </div>
                 </div>
-            )}
+
+                {loading || authLoading ? (
+                    <div className="text-muted-foreground">Loading...</div>
+                ) : filtered.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center py-20 text-center">
+                        <FileText className="w-16 h-16 text-muted-foreground/30 mb-4" />
+                        <h2 className="text-xl font-medium text-muted-foreground mb-2">
+                            {search ? "No entries found" : "No entries yet"}
+                        </h2>
+                        <p className="text-muted-foreground/70">
+                            {search ? "Try a different search term" : "Start writing to create your first entry"}
+                        </p>
+                    </div>
+                ) : (
+                    <div className="space-y-2">
+                        <AnimatePresence>
+                            {filtered.map(entry => (
+                                <motion.div
+                                    key={entry.id}
+                                    layout
+                                    initial={{ opacity: 0, y: 10 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    exit={{ opacity: 0, x: -100 }}
+                                    onClick={() => onSelect(entry.id)}
+                                    whileHover={{ x: 4 }}
+                                    className="group cursor-pointer py-4 relative"
+                                >
+                                    {/* Delete button */}
+                                    <button
+                                        onClick={(e) => handleDelete(e, entry.id)}
+                                        className="absolute right-0 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 p-2 text-muted-foreground hover:text-red-500 transition-all"
+                                    >
+                                        <Trash2 size={16} />
+                                    </button>
+
+                                    {/* BlogCard Style */}
+                                    <div className="flex items-end gap-2 pr-10">
+                                        <span className="text-xl font-serif text-foreground group-hover:text-accent transition-colors duration-300">
+                                            {entry.title || "Untitled Entry"}
+                                        </span>
+                                        <span className="flex-1 border-b border-dashed border-muted-foreground/30 group-hover:border-accent/50 mb-[6px] transition-colors duration-300" />
+                                        <span className="text-sm font-mono text-muted-foreground group-hover:text-accent uppercase transition-colors duration-300">
+                                            {formatDate(entry.created_at)}
+                                        </span>
+                                    </div>
+                                    <p className="text-muted-foreground/70 mt-1 group-hover:text-accent/70 transition-colors duration-300 line-clamp-1 pr-10">
+                                        {getPreview(entry)}
+                                    </p>
+                                </motion.div>
+                            ))}
+                        </AnimatePresence>
+                    </div>
+                )}
+            </div>
         </div>
     )
 }
